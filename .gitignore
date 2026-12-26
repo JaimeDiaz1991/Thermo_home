@@ -1,0 +1,13 @@
+.venv/
+secretos/
+*.local.json
+devices.json
+snapshot.json
+tinytuya.json
+tuya-raw.json
+capturas/
+docs/descubrimiento.md
+.env
+.pytest_cache/
+__pycache__/
+.DS_Store
