@@ -1,4 +1,5 @@
 import stat
+from itertools import count
 from types import SimpleNamespace as NS
 
 import pytest
@@ -108,7 +109,8 @@ def test_escuchar_nube_registra_eventos_y_cierra(tmp_path, monkeypatch):
     monkeypatch.setattr(t, "sesion_nube", falsa)
     monkeypatch.setattr(t, "cargar", lambda: {"id": "abc"})
     monkeypatch.setattr(t, "CAPTURAS", tmp_path)
-    monkeypatch.setattr(t.time, "sleep", lambda s: None)
+    reloj = count(start=0.0, step=0.1)
+    monkeypatch.setattr(t, "time", NS(monotonic=lambda: next(reloj)))
     monkeypatch.setattr(t.select, "select", lambda *a: ([], [], []))
     assert t.main(["escuchar-nube", "--segundos", "1"]) == 0
     texto = next(tmp_path.glob("nube-*.jsonl")).read_text()

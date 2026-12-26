@@ -457,7 +457,7 @@ def cmd_escuchar_nube(args) -> int:
         anotar(clase="inicial", dps=previo_nube)
 
         paso, abierto = -1, None
-        sondeo = puerto = 0.0
+        sondeo = puerto = None
         marca = time.monotonic()
         cambio = None
 
@@ -494,7 +494,7 @@ def cmd_escuchar_nube(args) -> int:
                     else:
                         anotar(clase="aviso", protocolo=m["protocolo"], aviso=m["aviso"])
                 t = time.monotonic()
-                if t - sondeo >= 30:
+                if sondeo is None or t - sondeo >= 30:
                     sondeo = t
                     try:
                         nuevo = gestor.device_repository.query_devices_by_ids([d.id])[0].status
@@ -510,7 +510,7 @@ def cmd_escuchar_nube(args) -> int:
                     if cambio is None:
                         print("    No ha llegado ningún cambio de esta acción.")
                     siguiente()
-                if ip and t - puerto >= 3:
+                if ip and (puerto is None or t - puerto >= 3):
                     puerto = t
                     estado = puerto_abierto(ip)
                     if estado != abierto:
