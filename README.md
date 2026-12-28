@@ -8,6 +8,8 @@
     .venv/bin/python thermo_cli.py escuchar-nube --ip IP_DEL_TERMOSTATO  # eventos por la nube, guiado
     .venv/bin/python thermo_cli.py escuchar        # eventos y marcas de tus acciones
     .venv/bin/python thermo_cli.py correlacionar capturas/X.jsonl
+    .venv/bin/python thermo_cli.py web --demo    # dashboard sintético, sin red externa
+    .venv/bin/python thermo_cli.py web           # capturas locales de vigilancia
 
 Escucha continua (guarda en este equipo un token de toda la cuenta):
 
@@ -17,6 +19,12 @@ Escucha continua (guarda en este equipo un token de toda la cuenta):
     .venv/bin/python thermo_cli.py desvincular        # cierra la sesión y borra el token
 
 Los cambios quedan en `capturas/vigilancia-AAAAMMDD.jsonl`. Con el Mac dormido no se escucha.
+
+El dashboard POC se abre en `http://127.0.0.1:8000` por defecto. Para mostrarlo en la
+red local, inicia explícitamente `.venv/bin/python thermo_cli.py web --host 0.0.0.0`.
+El modo real lee la captura `vigilancia-*.jsonl` modificada más recientemente del directorio
+`capturas` (o de la ruta indicada con `--capturas`). No se conecta a Tuya. La demanda `heating` /
+`stop` representa lo que solicita el termostato y no confirma que el quemador esté activo.
 
 `secretos/` y `capturas/` no se versionan. `secretos/dispositivo.json` contiene la clave local en
 claro y `secretos/sesion.json` el token de la cuenta, ambos con permisos 600. Las órdenes de escritura se rechazan antes de llegar a la red.

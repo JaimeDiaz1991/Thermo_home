@@ -632,6 +632,14 @@ def cmd_correlacionar(args) -> int:
     return 0
 
 
+def cmd_web(args) -> int:
+    import uvicorn
+    from thermo_web import crear_app
+
+    uvicorn.run(crear_app(args.demo, args.capturas), host=args.host, port=args.puerto)
+    return 0
+
+
 def main(argv=None) -> int:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     s = p.add_subparsers(required=True)
@@ -669,6 +677,12 @@ def main(argv=None) -> int:
     c.add_argument("captura")
     c.add_argument("--ventana", type=float, default=20)
     c.set_defaults(f=cmd_correlacionar)
+    c = s.add_parser("web", help="dashboard local de solo lectura")
+    c.add_argument("--demo", action="store_true", help="usa valores sintéticos sin leer capturas")
+    c.add_argument("--capturas", type=Path, default=CAPTURAS, help="directorio local de capturas JSONL")
+    c.add_argument("--host", default="127.0.0.1", help="usa 0.0.0.0 explícitamente para permitir acceso LAN")
+    c.add_argument("--puerto", type=int, default=8000)
+    c.set_defaults(f=cmd_web)
     args = p.parse_args(argv)
     return args.f(args)
 
