@@ -26,17 +26,37 @@ def test_modo_real_sin_capturas(tmp_path):
 def test_jsonl_escalado_demanda_y_desconexion_hasta_siguiente_dp19(tmp_path):
     ruta = tmp_path / "vigilancia-20261228.jsonl"
     eventos = [
-        {"clase": "inicial", "t": "2026-12-28T10:00:00+01:00", "dps": {"4": 203, "3": 215, "19": "heating"}},
-        {"clase": "error", "detalle": "sin respuesta"},
-        {"clase": "cambio", "t": "2026-12-28T10:01:00+01:00", "dps": {"4": 204, "3": 216}},
+        {"clase": "inicial", "t": "2026-12-28T10:00:00+01:00", "dps": {"temp_current": 203, "temp_set": 215}},
+        {"clase": "cambio", "origen": "evento", "dps": {"19": [None, "heating"]}},
+        {"clase": "aviso", "aviso": "offline"},
+        {"clase": "cambio", "origen": "evento", "t": "2026-12-28T10:01:00+01:00", "dps": {"4": [203, 204], "temp_set": [215, 216]}},
     ]
     ruta.write_text("\n".join(json.dumps(e) for e in eventos), encoding="utf-8")
     estado = leer_estado(ruta)
     assert estado == {"temperatura": 20.4, "consigna": 21.6, "demanda": None,
                       "conectado": True, "ultima_lectura": "2026-12-28T10:01:00+01:00"}
     with ruta.open("a", encoding="utf-8") as archivo:
-        archivo.write("\n" + json.dumps({"clase": "cambio", "t": "2026-12-28T10:02:00+01:00", "dps": {"19": "stop"}}) + "\n")
+        archivo.write("\n" + json.dumps({"clase": "cambio", "t": "2026-12-28T10:02:00+01:00", "dps": {"19": ["heating", "stop"]}}) + "\n")
     assert leer_estado(ruta)["demanda"] == "stop"
+
+
+def test_aviso_offline_y_online_no_restauran_la_demanda(tmp_path):
+    ruta = tmp_path / "vigilancia.jsonl"
+    eventos = [
+        {"clase": "cambio", "dps": {"19": [None, "heating"]}},
+        {"clase": "aviso", "aviso": "offline"},
+        {"clase": "latido"},
+        {"clase": "cambio", "origen": "sondeo", "dps": {"temp_current": [200, 201]}},
+    ]
+    ruta.write_text("\n".join(map(json.dumps, eventos)), encoding="utf-8")
+    estado = leer_estado(ruta)
+    assert estado["conectado"] is False
+    assert estado["demanda"] is None
+    with ruta.open("a", encoding="utf-8") as archivo:
+        archivo.write('\n{"clase":"aviso","aviso":"online"}\n')
+    estado = leer_estado(ruta)
+    assert estado["conectado"] is True
+    assert estado["demanda"] is None
 
 
 def test_demanda_desconocida_antes_de_dp19_y_ignora_valor_invalido(tmp_path):
