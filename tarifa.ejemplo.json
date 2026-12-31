@@ -1,0 +1,18 @@
+{
+  "iva": 0.21,
+  "factor_kwh_m3": 10.65,
+  "kw_demanda": 10.0,
+  "eur_kwh": {
+    "gas": 0.06,
+    "impuesto_hidrocarburos": 0.00234
+  },
+  "eur_dia": {
+    "termino_fijo": 0.6
+  },
+  "referencia": {
+    "kwh": 7000,
+    "dias": 60,
+    "periodo": "ejemplo"
+  },
+  "lecturas": []
+}
