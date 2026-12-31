@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>Calefacción · Accesos</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="estilo.css">
+  <script src="accesos.js" defer></script>
+</head>
+<body data-animo="fresco">
+  <main>
+    <header>
+      <p><a href="./">← Volver</a></p>
+      <h1>Accesos</h1>
+    </header>
+    <p id="mensaje" class="estado" role="status">Cargando…</p>
+    <section id="gestion" aria-labelledby="t-quien" hidden>
+      <h2 id="t-quien" class="titular">Quién puede entrar</h2>
+      <ul id="lista" class="consejos accesos"></ul>
+    </section>
+    <section id="invitar" aria-labelledby="t-invitar" hidden>
+      <h2 id="t-invitar" class="titular">Invitar a alguien</h2>
+      <p id="pendiente" class="nota" hidden>Hay una invitación sin usar.
+        <button type="button" id="anular-pendiente">Anularla</button></p>
+      <form id="formulario" class="entrar">
+        <label for="nombre">Nombre</label>
+        <input id="nombre" maxlength="30" autocomplete="off" placeholder="Móvil de Ana" required>
+        <label class="casilla"><input type="checkbox" id="admin"> Puede invitar y quitar (administrador)</label>
+        <button type="submit">Crear invitación</button>
+      </form>
+      <div id="invitacion" class="invitacion" hidden>
+        <p>Que lo escanee con la cámara, en la wifi de casa. Sirve una vez y caduca en <strong id="resta"></strong>.</p>
+        <img id="qr" alt="Código QR de invitación" width="240" height="240">
+        <p class="nota">Su móvil avisará de que el certificado es propio. Antes de aceptar, puede compararlo con esta huella:</p>
+        <p class="nota"><code id="huella"></code></p>
+        <button type="button" id="anular">Anular invitación</button>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

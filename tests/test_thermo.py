@@ -1,5 +1,4 @@
 import stat
-from itertools import count
 from types import SimpleNamespace as NS
 
 import pytest
@@ -109,8 +108,7 @@ def test_escuchar_nube_registra_eventos_y_cierra(tmp_path, monkeypatch):
     monkeypatch.setattr(t, "sesion_nube", falsa)
     monkeypatch.setattr(t, "cargar", lambda: {"id": "abc"})
     monkeypatch.setattr(t, "CAPTURAS", tmp_path)
-    reloj = count(start=0.0, step=0.1)
-    monkeypatch.setattr(t, "time", NS(monotonic=lambda: next(reloj)))
+    monkeypatch.setattr(t.time, "sleep", lambda s: None)
     monkeypatch.setattr(t.select, "select", lambda *a: ([], [], []))
     assert t.main(["escuchar-nube", "--segundos", "1"]) == 0
     texto = next(tmp_path.glob("nube-*.jsonl")).read_text()
@@ -179,7 +177,7 @@ def test_servicio_instala_y_quita(secretos, monkeypatch):
     monkeypatch.setattr(t, "cargar_sesion", lambda: dict(INFO))
     assert t.main(["servicio", "instalar"]) == 0
     plist = t.AGENTES / f"{t.ETIQUETA}.plist"
-    assert b"vigilar" in plist.read_bytes() and b'"R"' not in plist.read_bytes()
+    assert b"caffeinate" in plist.read_bytes() and b"vigilar" in plist.read_bytes() and b'"R"' not in plist.read_bytes()
     assert t.main(["servicio", "quitar"]) == 0
     assert not plist.exists() and ordenes == ["bootout", "bootstrap", "bootout"]
 

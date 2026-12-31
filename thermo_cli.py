@@ -11,6 +11,7 @@ import contextlib
 import errno
 import getpass
 import json
+import math
 import os
 import plistlib
 import queue
@@ -31,6 +32,11 @@ FICHERO = SECRETOS / "dispositivo.json"
 CAPTURAS = RAIZ / "capturas"
 SESION = SECRETOS / "sesion.json"  # token de TODA la cuenta; solo lo usa `vigilar`
 ETIQUETA = "com.thermo.vigilar"
+CLAVES_WEB = SECRETOS / "web.json"  # huellas de los móviles emparejados
+UBICACION = RAIZ / "ubicacion.local.json"  # municipio para el tiempo exterior
+TARIFA = RAIZ / "tarifa.local.json"  # precios y lecturas de contador; no se versiona
+MARGEN_S = 60  # tras un evento, la consulta no pisa ese valor
+HUECO_S = 90  # salto de reloj que delata una suspensión del equipo
 AGENTES = Path.home() / "Library" / "LaunchAgents"
 VERSIONES = (3.3, 3.4, 3.5, 3.1)
 PERMITIDOS = frozenset({
@@ -306,6 +312,133 @@ def cmd_desvincular(args) -> int:
     return 0
 
 
+def aplicar_mensaje(estado: dict, m: dict, esq: dict) -> None:
+    """Actualiza el estado actual con un mensaje de la nube (datapoints por dpId o código)."""
+    estado["consultado"] = ahora()
+    if m["aviso"] in ("online", "offline"):
+        estado["en_linea"] = m["aviso"] == "online"
+        if not estado["en_linea"]:
+            olvidar_demanda(estado)
+    for clave, valor in m["dps"].items():
+        estado["dato"], estado["en_linea"] = estado["consultado"], True
+        codigo = (esq.get(clave) or {}).get("codigo", clave)
+        if clave == "19":
+            if estado.get("demanda") != valor:
+                estado["demanda"], estado["demanda_desde"] = valor, estado["consultado"]
+        elif not str(codigo).isdigit():
+            estado["valores"][codigo] = valor
+
+
+def olvidar_demanda(estado: dict) -> None:
+    """Tras un hueco de escucha puede haberse perdido el cambio: mejor no saberlo que inventarlo."""
+    estado["demanda"] = estado["demanda_desde"] = None
+
+
+def aplicar_consulta(estado: dict, status: dict, en_linea, recientes: dict, mono: float) -> None:
+    """La consulta manda, salvo en lo que un evento acaba de cambiar (puede venir cacheada)."""
+    estado["valores"].update({k: v for k, v in status.items() if mono - recientes.get(k, -1e9) >= MARGEN_S})
+    if en_linea is not None:
+        estado["en_linea"] = en_linea
+    if estado["en_linea"] is False:
+        olvidar_demanda(estado)
+    estado["consultado"] = ahora()
+
+
+def publicar_estado(estado: dict) -> None:
+    """Sustitución atómica de capturas/estado.json, que lee el panel web."""
+    temporal = CAPTURAS / "estado.tmp"
+    CAPTURAS.mkdir(mode=0o700, exist_ok=True)
+    temporal.write_text(json.dumps(estado, ensure_ascii=False), encoding="utf-8")
+    os.replace(temporal, CAPTURAS / "estado.json")
+
+
+def cmd_lectura(args) -> int:
+    """Apunta una lectura del contador de gas (m³) para medir el consumo real."""
+    if not TARIFA.exists():
+        sys.exit("Falta tarifa.local.json: copia tarifa.ejemplo.json y pon tus precios.")
+    tarifa = json.loads(TARIFA.read_text(encoding="utf-8"))
+    lecturas = tarifa.setdefault("lecturas", [])
+    if not math.isfinite(args.m3) or args.m3 < 0:
+        sys.exit("La lectura tiene que ser un número positivo.")
+    if lecturas:
+        ultima_t, ultima_m3 = max(lecturas, key=lambda x: x[1])
+        dias = (datetime.now().astimezone() - datetime.fromisoformat(ultima_t)).total_seconds() / 86400
+        if args.m3 > ultima_m3 + 50 + 30 * dias:  # más de 30 m³/día no es una casa
+            sys.exit("La lectura sube demasiado; revisa la cifra.")
+    if lecturas and args.m3 < max(m for _, m in lecturas):
+        sys.exit("La lectura es menor que la anterior; revisa la cifra.")
+    lecturas.append([ahora(), args.m3])
+    TARIFA.write_text(json.dumps(tarifa, ensure_ascii=False, indent=2), encoding="utf-8")
+    print(f"Lectura {args.m3} m³ anotada ({len(lecturas)} en total).")
+    return 0
+
+
+def cmd_ubicacion(args) -> int:
+    """Guarda el municipio para consultar el tiempo exterior en Open-Meteo."""
+    import ahorro
+
+    try:
+        sitio = ahorro.localizar(args.municipio)
+    except LookupError:
+        sys.exit("No encuentro ese municipio.")
+    except (OSError, ValueError):
+        sys.exit("No puedo consultar Open-Meteo; comprueba la conexión.")
+    UBICACION.write_text(json.dumps(sitio, ensure_ascii=False), encoding="utf-8")
+    print(f"Guardado: {sitio['nombre']}.")
+    return 0
+
+
+def cmd_web(args) -> int:
+    import uvicorn
+
+    import acceso
+    from panel import crear_app
+
+    if args.sin_cifrado and not args.solo_local:
+        sys.exit("--sin-cifrado solo se permite con --solo-local.")
+    ip = None if args.solo_local else acceso.ip_local()
+    tls, cert = {}, None
+    if not args.sin_cifrado:
+        cert, clave = acceso.certificado(SECRETOS, ip)
+        tls = {"ssl_certfile": str(cert), "ssl_keyfile": str(clave)}
+        print(f"Huella del certificado (SHA-256): {acceso.huella_certificado(cert)}", flush=True)
+    esquema_url = "http" if args.sin_cifrado else "https"
+    if ip:
+        print(f"Desde el móvil (misma wifi): {esquema_url}://{ip}:{args.puerto}", flush=True)
+    print(f"En este equipo: {esquema_url}://localhost:{args.puerto}", flush=True)
+    print("Para dar acceso a un móvil, en otra pestaña: thermo_cli.py emparejar", flush=True)
+    uvicorn.run(crear_app(CAPTURAS / "estado.json", args.demo, TARIFA, UBICACION, CLAVES_WEB, cert, ip),
+                host="127.0.0.1" if args.solo_local else "0.0.0.0", port=args.puerto, log_level="warning", **tls)
+    return 0
+
+
+def cmd_emparejar(args) -> int:
+    """Muestra un QR de un solo uso (5 minutos) para dar acceso a un móvil."""
+    from qrcode import QRCode
+
+    import acceso
+
+    ip = acceso.ip_local()
+    if not ip:
+        sys.exit("Sin red local.")
+    cert, _ = acceso.certificado(SECRETOS, ip)
+    print(f"Huella del certificado (SHA-256): {acceso.huella_certificado(cert)}")
+    codigo = acceso.nuevo_codigo(CLAVES_WEB)
+    qr = QRCode(border=2)
+    qr.add_data(f"https://{ip}:{args.puerto}/entrar#{codigo}")
+    qr.print_ascii(invert=True)
+    print("Escanéalo con la cámara del móvil (misma wifi). Sirve una vez y caduca en 5 minutos.")
+    print(f"Código, por si quieres pegarlo a mano: {codigo}")
+    return 0
+
+
+def cmd_revocar(args) -> int:
+    import acceso
+
+    print(f"Acceso retirado a {acceso.revocar(CLAVES_WEB)} dispositivo(s).")
+    return 0
+
+
 def cmd_vigilar(args) -> int:
     """Escucha continua con la sesión guardada. Solo anota cambios y avisos."""
     datos, sesion = cargar(), cargar_sesion()
@@ -329,6 +462,13 @@ def cmd_vigilar(args) -> int:
         gestor.mq.add_message_listener(lambda m: cola.put(extraer_informe(m, d.id)))
         previo_nube, previo_dp = dict(d.status), {}
         anotar(clase="inicial", dps=previo_nube)
+        esq = datos.get("esquema") or {}
+        # La demanda empieza desconocida: pudo cambiar mientras no se escuchaba.
+        estado = {"valores": dict(previo_nube), "demanda": None, "demanda_desde": None,
+                  "en_linea": getattr(d, "online", None), "dato": None, "consultado": ahora()}
+        recientes: dict = {}  # código -> instante del último evento
+        reloj = time.time()
+        publicar_estado(estado)
 
         inicio = sondeo = time.monotonic()
         while not args.segundos or time.monotonic() - inicio < args.segundos:
@@ -336,6 +476,15 @@ def cmd_vigilar(args) -> int:
                 m = cola.get(timeout=1)
             except queue.Empty:
                 m = None
+            if time.time() - reloj > HUECO_S:  # el Mac ha dormido: monotonic() no lo ve
+                olvidar_demanda(estado)
+                sondeo = time.monotonic() - args.sondeo
+            reloj = time.time()
+            if m:
+                aplicar_mensaje(estado, m, esq)
+                for clave in m["dps"]:
+                    recientes[(esq.get(clave) or {}).get("codigo", clave)] = time.monotonic()
+                publicar_estado(estado)
             if m and m["dps"]:
                 cambios = diferencias(previo_dp, m["dps"])
                 previo_dp.update(m["dps"])
@@ -346,10 +495,18 @@ def cmd_vigilar(args) -> int:
             if time.monotonic() - sondeo >= args.sondeo:
                 sondeo = time.monotonic()
                 try:
-                    nuevo = gestor.device_repository.query_devices_by_ids([d.id])[0].status
+                    consulta = gestor.device_repository.query_devices_by_ids([d.id])[0]
                 except Exception as e:
                     anotar(clase="error", detalle=type(e).__name__)
+                    olvidar_demanda(estado)
+                    publicar_estado(estado)
                     continue
+                anotar(clase="latido")  # deja constancia de que se estaba escuchando
+                if estado["en_linea"] is not False and getattr(consulta, "online", None) is False:
+                    anotar(clase="aviso", aviso="offline")  # el aviso por eventos puede perderse
+                nuevo = consulta.status
+                aplicar_consulta(estado, nuevo, getattr(consulta, "online", None), recientes, time.monotonic())
+                publicar_estado(estado)
                 cambios = diferencias(previo_nube, nuevo)
                 previo_nube = dict(nuevo)
                 if cambios:
@@ -366,8 +523,9 @@ def cmd_servicio(args) -> int:
     """Instala o quita el agente de launchd que mantiene `vigilar` en marcha."""
     plist = AGENTES / f"{ETIQUETA}.plist"
     dominio = f"gui/{os.getuid()}"
+    parar = ["launchctl", "bootout", f"{dominio}/{ETIQUETA}"]
     if args.accion == "quitar":
-        subprocess.run(["launchctl", "bootout", f"{dominio}/{ETIQUETA}"], capture_output=True)
+        subprocess.run(parar, capture_output=True)
         plist.unlink(missing_ok=True)
         print("Servicio quitado.")
         return 0
@@ -377,12 +535,17 @@ def cmd_servicio(args) -> int:
     AGENTES.mkdir(parents=True, exist_ok=True)
     plist.write_bytes(plistlib.dumps({
         "Label": ETIQUETA,
-        "ProgramArguments": [sys.executable, str(RAIZ / "thermo_cli.py"), "vigilar"],
+        # -s: sin suspensión mientras esté enchufado; con batería no tiene efecto.
+        "ProgramArguments": ["/usr/bin/caffeinate", "-s", sys.executable, str(RAIZ / "thermo_cli.py"), "vigilar"],
         "RunAtLoad": True, "KeepAlive": True, "ThrottleInterval": 300,
         "StandardOutPath": registro, "StandardErrorPath": registro,
     }))
-    subprocess.run(["launchctl", "bootout", f"{dominio}/{ETIQUETA}"], capture_output=True)
-    r = subprocess.run(["launchctl", "bootstrap", dominio, str(plist)], capture_output=True, text=True)
+    subprocess.run(parar, capture_output=True)
+    for _ in range(10):  # bootout es asíncrono: el primer intento puede fallar
+        r = subprocess.run(["launchctl", "bootstrap", dominio, str(plist)], capture_output=True, text=True)
+        if not r.returncode:
+            break
+        time.sleep(1)
     if r.returncode:
         sys.exit(f"launchctl falló: {r.stderr.strip()}")
     print(f"Servicio en marcha. Registro: {registro}")
@@ -632,14 +795,6 @@ def cmd_correlacionar(args) -> int:
     return 0
 
 
-def cmd_web(args) -> int:
-    import uvicorn
-    from thermo_web import crear_app
-
-    uvicorn.run(crear_app(args.demo, args.capturas), host=args.host, port=args.puerto)
-    return 0
-
-
 def main(argv=None) -> int:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     s = p.add_subparsers(required=True)
@@ -663,6 +818,23 @@ def main(argv=None) -> int:
     c = s.add_parser("servicio", help="deja `vigilar` en marcha al iniciar sesión en el Mac")
     c.add_argument("accion", choices=("instalar", "quitar"))
     c.set_defaults(f=cmd_servicio)
+    c = s.add_parser("web", help="panel de solo lectura para el navegador y el móvil")
+    c.add_argument("--demo", action="store_true", help="datos inventados, sin termostato")
+    c.add_argument("--puerto", type=int, default=8000)
+    c.add_argument("--solo-local", action="store_true", help="no lo abre a la red local")
+    c.add_argument("--sin-cifrado", action="store_true", help="HTTP, solo junto a --solo-local")
+    c.set_defaults(f=cmd_web)
+    c = s.add_parser("emparejar", help="QR para dar acceso a un móvil")
+    c.add_argument("--puerto", type=int, default=8000)
+    c.set_defaults(f=cmd_emparejar)
+    c = s.add_parser("revocar", help="retira el acceso a todos los móviles")
+    c.set_defaults(f=cmd_revocar)
+    c = s.add_parser("lectura", help="anota una lectura del contador de gas en m3")
+    c.add_argument("m3", type=float)
+    c.set_defaults(f=cmd_lectura)
+    c = s.add_parser("ubicacion", help="municipio para el tiempo exterior")
+    c.add_argument("municipio")
+    c.set_defaults(f=cmd_ubicacion)
     c = s.add_parser("ficha", help="muestra lo que declara el fabricante, sin claves ni identificador")
     c.set_defaults(f=cmd_ficha)
     c = s.add_parser("leer", help="detecta el protocolo y lista los datapoints")
@@ -677,12 +849,6 @@ def main(argv=None) -> int:
     c.add_argument("captura")
     c.add_argument("--ventana", type=float, default=20)
     c.set_defaults(f=cmd_correlacionar)
-    c = s.add_parser("web", help="dashboard local de solo lectura")
-    c.add_argument("--demo", action="store_true", help="usa valores sintéticos sin leer capturas")
-    c.add_argument("--capturas", type=Path, default=CAPTURAS, help="directorio local de capturas JSONL")
-    c.add_argument("--host", default="127.0.0.1", help="usa 0.0.0.0 explícitamente para permitir acceso LAN")
-    c.add_argument("--puerto", type=int, default=8000)
-    c.set_defaults(f=cmd_web)
     args = p.parse_args(argv)
     return args.f(args)
 

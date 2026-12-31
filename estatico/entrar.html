@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>Calefacción · Entrar</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="estilo.css">
+  <script src="entrar.js" defer></script>
+</head>
+<body data-animo="dormido">
+  <main>
+    <h1>🔐 Calefacción</h1>
+    <section aria-labelledby="t-entrar">
+      <h2 id="t-entrar" class="titular">Solo móviles emparejados</h2>
+      <p id="mensaje" role="status">En el Mac, ejecuta <code>thermo_cli.py emparejar</code> y escanea el QR con la cámara.</p>
+      <form id="formulario" class="entrar">
+        <label for="codigo">O pega aquí el código</label>
+        <input id="codigo" autocomplete="off" autocapitalize="none" spellcheck="false" required>
+        <button type="submit">Entrar</button>
+      </form>
+    </section>
+  </main>
+</body>
+</html>

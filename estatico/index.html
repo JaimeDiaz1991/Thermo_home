@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>Calefacción</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="estilo.css">
+  <script src="mascota.js" defer></script>
+  <script src="app.js" defer></script>
+  <script src="historico.js" defer></script>
+  <script src="ahorro.js" defer></script>
+</head>
+<body data-animo="dormido">
+  <div id="cielo" aria-hidden="true"></div>
+  <main>
+    <header>
+      <h1>Calefacción</h1>
+      <p><a id="enlace-accesos" href="accesos.html" hidden>🔑 Accesos</a></p>
+      <p id="demo" class="aviso" hidden>Modo demo: datos inventados</p>
+      <p id="conexion" class="estado" role="status">Cargando…</p>
+    </header>
+    <section class="temperatura" id="portada" data-animo="dormido" aria-labelledby="t-temp">
+      <h2 id="t-temp" class="oculto">Temperatura</h2>
+      <p id="frase" class="frase"></p>
+      <button type="button" id="radiador" class="radiador" aria-label="Saludar al radiador">
+      <svg class="mascota" viewBox="0 0 180 160" aria-hidden="true">
+        <g class="ondas"><path d="M62 30q-9-9 0-18"/><path d="M90 24q-9-9 0-18"/><path d="M118 30q-9-9 0-18"/></g>
+        <g class="zetas"><text x="140" y="44">z</text><text x="154" y="28">z</text></g>
+        <g class="cuerpo">
+          <path class="pies" d="M58 142v12h-8M122 142v12h8"/>
+          <path class="brazo izq" d="M36 96q-22 4-24-20"/><path class="brazo der" d="M144 96q22 4 24-20"/>
+          <rect x="34" y="50" width="24" height="96" rx="12"/><rect x="56" y="50" width="24" height="96" rx="12"/>
+          <rect x="78" y="50" width="24" height="96" rx="12"/><rect x="100" y="50" width="24" height="96" rx="12"/>
+          <rect x="122" y="50" width="24" height="96" rx="12"/>
+          <g class="cara">
+            <g class="ojos-abiertos"><circle class="ojo" cx="72" cy="88" r="10"/><circle class="ojo" cx="108" cy="88" r="10"/>
+              <circle cx="74" cy="90" r="5"/><circle cx="106" cy="90" r="5"/></g>
+            <path class="ojos-cerrados" d="M64 88q8 7 16 0M100 88q8 7 16 0"/>
+            <circle class="moflete" cx="54" cy="104" r="7"/><circle class="moflete" cx="126" cy="104" r="7"/>
+            <path class="boca sonrisa" d="M74 108q16 20 32 0z"/>
+            <path class="boca tiritona" d="M70 116l10-6 10 6 10-6 10 6"/>
+            <path class="boca plana" d="M80 112h20"/>
+          </g>
+          <g class="gorro"><path d="M50 54q4-42 40-42t40 42z"/><rect x="44" y="48" width="92" height="14" rx="7"/><circle cx="90" cy="12" r="10"/></g>
+          <g class="bufanda"><rect x="34" y="122" width="112" height="16" rx="8"/><rect x="114" y="126" width="18" height="34" rx="6"/></g>
+          <g class="gafas"><rect x="56" y="76" width="30" height="22" rx="9"/><rect x="94" y="76" width="30" height="22" rx="9"/><path d="M86 84h8"/></g>
+          <g class="llama"><path class="fuera" d="M90 6c20 20 22 46 0 46s-20-26 0-46z"/><path class="dentro" d="M90 24c10 11 10 26 0 26s-10-15 0-26z"/></g>
+        </g>
+      </svg>
+      </button>
+      <div class="dial">
+        <svg viewBox="0 0 200 180" aria-hidden="true">
+          <circle class="pista" cx="100" cy="100" r="84" pathLength="100" transform="rotate(135 100 100)"/>
+          <circle id="arco" class="arco" cx="100" cy="100" r="84" pathLength="100" transform="rotate(135 100 100)"/>
+          <circle id="marca-consigna" class="marca-consigna" r="6" cx="-20" cy="-20"/>
+        </svg>
+        <div class="centro">
+          <p id="temperatura" class="grande">–</p>
+          <p>Consigna <strong id="consigna">–</strong></p>
+        </div>
+      </div>
+    </section>
+    <section aria-labelledby="t-demanda">
+      <h2 id="t-demanda">¿El termostato pide calor?</h2>
+      <p id="demanda" class="medio" aria-live="polite">–</p>
+      <p id="desde" class="nota"></p>
+      <p class="nota">No confirma que la caldera haya encendido.</p>
+    </section>
+    <section aria-labelledby="t-hoy">
+      <h2 id="t-hoy">Hoy</h2>
+      <p class="medio"><span id="hoy-horas">–</span> · <span id="hoy-euros">–</span></p>
+      <p class="nota">Tiempo pidiendo calor y gasto de gas estimado.</p>
+    </section>
+    <section aria-labelledby="t-ahorro">
+      <h2 id="t-ahorro" class="titular">Ahorra y abrígate</h2>
+      <div class="rango" role="group" aria-label="¿Estás en casa?">
+        <button type="button" data-casa="true" aria-pressed="false">🏠 Estoy en casa</button>
+        <button type="button" data-casa="false" aria-pressed="false">🚶 Estoy fuera</button>
+      </div>
+      <p id="calle" class="calle">–</p>
+      <ul id="consejos" class="consejos"></ul>
+      <h3>Lo que voy aprendiendo de tu casa</h3>
+      <p id="ritmo" class="nota"></p>
+      <progress id="progreso" max="14" value="0" aria-label="Días completos de datos"></progress>
+      <p id="progreso-texto" class="nota"></p>
+      <table>
+        <thead><tr><th scope="col">Día</th><th scope="col">Calle</th><th scope="col">Fuera</th><th scope="col">Calor</th></tr></thead>
+        <tbody id="aprendido"></tbody>
+      </table>
+    </section>
+    <section aria-labelledby="t-hist">
+      <h2 id="t-hist">Histórico</h2>
+      <div class="rango" role="group" aria-label="Periodo">
+        <button type="button" data-horas="24" aria-pressed="true">24 horas</button>
+        <button type="button" data-horas="168" aria-pressed="false">7 días</button>
+      </div>
+      <ul class="leyenda">
+        <li><span class="marca temp"></span>Temperatura</li>
+        <li><span class="marca cons"></span>Consigna</li>
+        <li><span class="marca calor"></span>Pide calor</li>
+      </ul>
+      <p id="lectura" class="nota">Toca la gráfica para ver un momento concreto.</p>
+      <svg id="grafica" role="img" aria-label="Evolución de temperatura, consigna y demanda de calor" tabindex="0"></svg>
+      <p id="desde-datos" class="nota"></p>
+    </section>
+    <section aria-labelledby="t-gasto">
+      <h2 id="t-gasto">Gasto por día</h2>
+      <table>
+        <thead><tr><th scope="col">Día</th><th scope="col">Pide calor</th><th scope="col">kWh</th><th scope="col">Gas</th></tr></thead>
+        <tbody id="dias"></tbody>
+      </table>
+      <p id="supuesto" class="nota"></p>
+      <p id="referencia" class="nota"></p>
+    </section>
+    <dl>
+      <div><dt>Termostato</dt><dd id="encendido">–</dd></div>
+      <div><dt>Modo</dt><dd id="modo">–</dd></div>
+      <div><dt>Batería</dt><dd id="bateria">–</dd></div>
+      <div><dt>Bloqueo infantil</dt><dd id="bloqueo">–</dd></div>
+      <div><dt>Último aviso del termostato</dt><dd id="dato">–</dd></div>
+      <div><dt>Última comprobación</dt><dd id="consultado">–</dd></div>
+    </dl>
+  </main>
+</body>
+</html>
