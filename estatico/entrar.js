@@ -22,4 +22,10 @@ const delQr = location.hash.slice(1);
 if (delQr) {
   history.replaceState(null, "", location.pathname);
   entrar(delQr);
+} else {
+  // Al llegar desde un enlace de otra app, el navegador no envía la cookie (SameSite=Strict) aunque
+  // este móvil ya esté emparejado. Pedida desde esta página sí va: si vale, se entra sin emparejar.
+  fetch("api/estado", { signal: AbortSignal.timeout(8000) })
+    .then((r) => { if (r.ok) location.replace("./"); })
+    .catch(() => {});
 }

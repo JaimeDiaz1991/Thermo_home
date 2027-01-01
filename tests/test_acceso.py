@@ -145,6 +145,22 @@ def test_certificado_privado_y_se_rehace_al_cambiar_de_ip(tmp_path):
     assert acceso.certificado(tmp_path, "192.168.1.3")[0].read_bytes() != antes
 
 
+def test_con_nombre_de_red_el_certificado_sobrevive_al_cambio_de_ip(tmp_path):
+    cert, _ = acceso.certificado(tmp_path, "192.168.1.2", "Mi-Mac.local")
+    antes = cert.read_bytes()
+    assert acceso.certificado(tmp_path, "192.168.1.3", "Mi-Mac.local")[0].read_bytes() == antes
+    assert acceso.certificado(tmp_path, "192.168.1.3", "Otro.local")[0].read_bytes() != antes
+
+
+def test_la_invitacion_usa_la_direccion_estable(tmp_path):
+    claves = tmp_path / "web.json"
+    app = panel.crear_app(tmp_path / "estado.json", claves=claves, anfitrion="Mi-Mac.local")
+    c = TestClient(app, base_url="https://192.168.1.2:8000")
+    _entrar(c, acceso.nuevo_codigo(claves))
+    r = c.post("/api/accesos/invitar", json={"nombre": "x"}, headers=CAB)
+    assert r.json()["enlace"].startswith("https://Mi-Mac.local:8000/entrar#")
+
+
 def test_host_raro_y_cuerpo_enorme_rechazados(web):
     _, c = web
     assert c.get("/api/estado", headers={"host": "localhost:/entrar?"}).status_code == 400
