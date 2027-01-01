@@ -397,17 +397,18 @@ def cmd_web(args) -> int:
     if args.sin_cifrado and not args.solo_local:
         sys.exit("--sin-cifrado solo se permite con --solo-local.")
     ip = None if args.solo_local else acceso.ip_local()
+    nombre = None if args.solo_local else acceso.nombre_red()
     tls, cert = {}, None
     if not args.sin_cifrado:
-        cert, clave = acceso.certificado(SECRETOS, ip)
+        cert, clave = acceso.certificado(SECRETOS, ip, nombre)
         tls = {"ssl_certfile": str(cert), "ssl_keyfile": str(clave)}
         print(f"Huella del certificado (SHA-256): {acceso.huella_certificado(cert)}", flush=True)
     esquema_url = "http" if args.sin_cifrado else "https"
-    if ip:
-        print(f"Desde el móvil (misma wifi): {esquema_url}://{ip}:{args.puerto}", flush=True)
+    for destino in filter(None, (nombre, ip)):
+        print(f"Desde el móvil (misma wifi): {esquema_url}://{destino}:{args.puerto}", flush=True)
     print(f"En este equipo: {esquema_url}://localhost:{args.puerto}", flush=True)
     print("Para dar acceso a un móvil, en otra pestaña: thermo_cli.py emparejar", flush=True)
-    uvicorn.run(crear_app(CAPTURAS / "estado.json", args.demo, TARIFA, UBICACION, CLAVES_WEB, cert, ip),
+    uvicorn.run(crear_app(CAPTURAS / "estado.json", args.demo, TARIFA, UBICACION, CLAVES_WEB, cert, nombre or ip),
                 host="127.0.0.1" if args.solo_local else "0.0.0.0", port=args.puerto, log_level="warning", **tls)
     return 0
 
@@ -421,11 +422,12 @@ def cmd_emparejar(args) -> int:
     ip = acceso.ip_local()
     if not ip:
         sys.exit("Sin red local.")
-    cert, _ = acceso.certificado(SECRETOS, ip)
+    nombre = acceso.nombre_red()
+    cert, _ = acceso.certificado(SECRETOS, ip, nombre)
     print(f"Huella del certificado (SHA-256): {acceso.huella_certificado(cert)}")
     codigo = acceso.nuevo_codigo(CLAVES_WEB)
     qr = QRCode(border=2)
-    qr.add_data(f"https://{ip}:{args.puerto}/entrar#{codigo}")
+    qr.add_data(f"https://{nombre or ip}:{args.puerto}/entrar#{codigo}")
     qr.print_ascii(invert=True)
     print("Escanéalo con la cámara del móvil (misma wifi). Sirve una vez y caduca en 5 minutos.")
     print(f"Código, por si quieres pegarlo a mano: {codigo}")

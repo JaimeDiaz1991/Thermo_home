@@ -41,8 +41,8 @@ Acceso: la web va por HTTPS y solo entran los móviles emparejados.
     .venv/bin/python thermo_cli.py revocar     # retira el acceso a todos
 
 El certificado es propio, así que el navegador avisa la primera vez. Acéptalo solo en tu wifi y, si
-quieres estar seguro, compara la huella SHA-256 con la que imprime `web`. Si el router cambia la IP del
-Mac, reinicia `web` y vuelve a emparejar.
+quieres estar seguro, compara la huella SHA-256 con la que imprime `web`. El QR usa el nombre del Mac en la wifi (`<nombre>.local`), así que un cambio de IP no obliga a emparejar
+de nuevo. Si un móvil no entiende direcciones `.local`, se puede entrar por la IP, emparejándolo aparte.
 
 Desde la web, un móvil administrador abre «Accesos» para ver quién entra, invitar con un QR de un solo uso
 y quitar accesos. Lo emparejado desde el Mac es administrador; los invitados solo lo son si se marca (pueden ver el panel

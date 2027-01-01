@@ -85,7 +85,7 @@ def qr_svg(texto: str) -> str:
 
 def crear_app(fichero: Path, demo: bool = False, tarifa: Path | None = None,
               ubicacion: Path | None = None, claves: Path | None = None,
-              certificado: Path | None = None, ip: str | None = None) -> FastAPI:
+              certificado: Path | None = None, anfitrion: str | None = None) -> FastAPI:
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)  # la documentación usa CDN
 
     # La del certificado que se está sirviendo: otro proceso puede rehacer el fichero.
@@ -162,8 +162,8 @@ def crear_app(fichero: Path, demo: bool = False, tarifa: Path | None = None,
     def invitar(request: Request, nombre: str = Body(max_length=30), admin: bool = Body(False),
                 x_panel: str = Header(), s: dict = Depends(administrador)):
         destino = request.headers["host"]
-        if ip and request.url.hostname in ("localhost", "127.0.0.1", "::1"):
-            destino = f"{ip}:{request.url.port or 443}"  # un QR con «localhost» no le sirve a otro móvil
+        if anfitrion:  # la dirección estable del Mac, aunque se haya entrado por IP o por «localhost»
+            destino = f"{anfitrion}:{request.url.port or 443}"
         codigo = acceso.nuevo_codigo(claves, nombre.strip(), admin, quien=s["huella"])
         enlace = f"{request.url.scheme}://{destino}/entrar#{codigo}"
         return {"qr": qr_svg(enlace), "enlace": enlace, "caduca_s": acceso.CODIGO_S, "huella": huella}

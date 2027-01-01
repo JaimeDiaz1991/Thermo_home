@@ -7,9 +7,11 @@ import hashlib
 import ipaddress
 import json
 import os
+import re
 import secrets
 import socket
 import ssl
+import subprocess
 import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -181,8 +183,18 @@ def ip_local() -> str | None:
             return None
 
 
-def certificado(carpeta: Path, ip: str | None) -> tuple[Path, Path]:
-    """Certificado autofirmado para esta IP. Se rehace si cambia la IP o está por caducar."""
+def nombre_red() -> str | None:
+    """Nombre del Mac en la wifi (Bonjour). No cambia cuando el router le da otra IP."""
+    try:
+        nombre = subprocess.run(["scutil", "--get", "LocalHostName"], capture_output=True, text=True,
+                                timeout=5, check=True).stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return f"{nombre}.local" if re.fullmatch(r"[A-Za-z0-9-]+", nombre) else None
+
+
+def certificado(carpeta: Path, ip: str | None, nombre: str | None = None) -> tuple[Path, Path]:
+    """Certificado autofirmado. Con nombre de red sobrevive a un cambio de IP; sin él, se rehace."""
     from cryptography import x509
     from cryptography.hazmat.primitives import hashes, serialization
     from cryptography.hazmat.primitives.asymmetric import ec
@@ -194,18 +206,19 @@ def certificado(carpeta: Path, ip: str | None) -> tuple[Path, Path]:
     try:
         actual = x509.load_pem_x509_certificate(cert.read_bytes())
         san = actual.extensions.get_extension_for_class(x509.SubjectAlternativeName).value
-        cubre = set(direcciones) <= set(san.get_values_for_type(x509.IPAddress))
+        cubre = (nombre in san.get_values_for_type(x509.DNSName) if nombre
+                 else set(direcciones) <= set(san.get_values_for_type(x509.IPAddress)))
         if cubre and clave.exists() and actual.not_valid_after_utc > ahora + timedelta(days=7):
             return cert, clave
     except (OSError, ValueError, x509.ExtensionNotFound):
         pass
     llave = ec.generate_private_key(ec.SECP256R1())
-    nombre = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "Panel de calefaccion")])
-    nuevo = (x509.CertificateBuilder().subject_name(nombre).issuer_name(nombre).public_key(llave.public_key())
+    emisor = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "Panel de calefaccion")])
+    nuevo = (x509.CertificateBuilder().subject_name(emisor).issuer_name(emisor).public_key(llave.public_key())
              .serial_number(x509.random_serial_number()).not_valid_before(ahora - timedelta(days=1))
              .not_valid_after(ahora + timedelta(days=397))
              .add_extension(x509.SubjectAlternativeName(
-                 [x509.DNSName("localhost"), *(x509.IPAddress(d) for d in direcciones)]), critical=False)
+                 [*(x509.DNSName(n) for n in ("localhost", nombre) if n), *(x509.IPAddress(d) for d in direcciones)]), critical=False)
              .add_extension(x509.BasicConstraints(ca=False, path_length=None), critical=True)
              .add_extension(x509.ExtendedKeyUsage([ExtendedKeyUsageOID.SERVER_AUTH]), critical=False)
              .sign(llave, hashes.SHA256()))
